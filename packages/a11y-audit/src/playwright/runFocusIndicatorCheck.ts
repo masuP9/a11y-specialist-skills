@@ -123,25 +123,42 @@ const MAX_RETRIES = 5;
 const CAPTURE_STYLE = '#focus-audit-overlay { visibility: hidden !important; }';
 
 type ImageCompare = typeof import('../utils/image-compare.js');
+type DecodedPng = ReturnType<ImageCompare['decodePng']>;
 
 /**
- * Full-page PNG (or one clip of it) without the annotations and without the
- * styles kept from earlier elements, so only the current focus can differ.
+ * Full-page PNG (or one clip of it, in page coordinates) without the
+ * annotations and without the styles kept from earlier elements, so only the
+ * current focus can differ.
+ *
+ * A clip that lies inside the viewport is taken from the viewport. A
+ * full-page capture costs more as the page gets taller, and the page sees it
+ * as a resize (a `resize` event fires), which a page can answer by changing
+ * its layout or scroll position before later elements are measured. A clip
+ * that does not fit (part of it off screen, taller than the viewport, or a
+ * scroll position that is not a whole pixel) is still taken from the full
+ * page.
  */
 async function capturePage(page: Page, clip?: PageRect): Promise<Buffer> {
   const setCaptureMode = (on: boolean) =>
-    page.evaluate(
-      (on) =>
-        (
-          window as unknown as { setFocusCaptureMode: (on: boolean) => void }
-        ).setFocusCaptureMode(on),
-      on,
-    );
-  await setCaptureMode(true);
+    page.evaluate((on) => {
+      (
+        window as unknown as { setFocusCaptureMode: (on: boolean) => void }
+      ).setFocusCaptureMode(on);
+      // clientWidth / clientHeight leave out the scrollbars, which the
+      // full-page baseline does not have.
+      const root = document.documentElement;
+      return {
+        x: window.scrollX,
+        y: window.scrollY,
+        width: root.clientWidth,
+        height: root.clientHeight,
+      };
+    }, on);
+  const viewport = await setCaptureMode(true);
   try {
+    const viewportClip = clip && toViewportClip(clip, viewport);
     return await page.screenshot({
-      fullPage: true,
-      clip,
+      ...(viewportClip ? { clip: viewportClip } : { fullPage: true, clip }),
       scale: 'css',
       animations: 'disabled',
       style: CAPTURE_STYLE,
@@ -151,24 +168,43 @@ async function capturePage(page: Page, clip?: PageRect): Promise<Buffer> {
   }
 }
 
+/**
+ * `clip` (page coordinates) moved into viewport coordinates, or null when it
+ * does not lie wholly inside the viewport whose top-left is at `viewport.x`,
+ * `viewport.y` in the page.
+ */
+function toViewportClip(clip: PageRect, viewport: PageRect): PageRect | null {
+  if (!Number.isInteger(viewport.x) || !Number.isInteger(viewport.y)) {
+    return null;
+  }
+  const x = clip.x - viewport.x;
+  const y = clip.y - viewport.y;
+  if (
+    x < 0 ||
+    y < 0 ||
+    x + clip.width > viewport.width ||
+    y + clip.height > viewport.height
+  ) {
+    return null;
+  }
+  return { x, y, width: clip.width, height: clip.height };
+}
+
 /** Compare the area around `rect` with the same area of `baseline`. */
 async function measureVisualDiff(
   page: Page,
   imageCompare: ImageCompare,
-  baseline: Buffer,
+  baseline: DecodedPng,
   rect: PageRect,
 ): Promise<FocusVisualDiff | null> {
-  // PNG header: width and height are big-endian uint32 at bytes 16 and 20.
-  const pageWidth = baseline.readUInt32BE(16);
-  const pageHeight = baseline.readUInt32BE(20);
   const x0 = Math.max(0, Math.floor(rect.x - FOCUS_VISUAL_DIFF_MARGIN_PX));
   const y0 = Math.max(0, Math.floor(rect.y - FOCUS_VISUAL_DIFF_MARGIN_PX));
   const x1 = Math.min(
-    pageWidth,
+    baseline.width,
     Math.ceil(rect.x + rect.width + FOCUS_VISUAL_DIFF_MARGIN_PX),
   );
   const y1 = Math.min(
-    pageHeight,
+    baseline.height,
     Math.ceil(rect.y + rect.height + FOCUS_VISUAL_DIFF_MARGIN_PX),
   );
   if (x1 <= x0 || y1 <= y0) return null;
@@ -598,11 +634,12 @@ export async function runFocusIndicatorCheck(
         }
       }
 
-      // Baseline for screenshotDiff: the whole page before anything is focused.
-      let baseline: Buffer | null = null;
+      // Baseline for screenshotDiff: the whole page before anything is focused,
+      // decoded once for all the comparisons of this attempt.
+      let baseline: DecodedPng | null = null;
       if (imageCompare) {
         try {
-          baseline = await capturePage(page);
+          baseline = imageCompare.decodePng(await capturePage(page));
         } catch {
           baseline = null;
         }

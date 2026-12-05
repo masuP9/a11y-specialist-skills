@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>
+      focus-indicator: screenshotDiff on a tall page with a fixed header
+    </title>
+    <style>
+      body {
+        margin: 0;
+        height: 4000px;
+        position: relative;
+        background: #fff;
+      }
+      header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 60px;
+        background: #234;
+        z-index: 10;
+      }
+      /* Boxes without text, so the compared pixels do not depend on fonts. */
+      .box {
+        position: absolute;
+        left: 100px;
+        width: 100px;
+        height: 40px;
+        background: #ddd;
+        outline: none;
+      }
+      .cue:focus {
+        outline: 4px solid #c00;
+      }
+      #under-header {
+        top: 30px;
+      }
+      #no-cue {
+        top: 200px;
+      }
+      #near {
+        top: 400px;
+      }
+      #far {
+        top: 2000px;
+      }
+      #tall {
+        top: 2400px;
+        height: 1000px;
+      }
+      #far-no-cue {
+        top: 3600px;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <!-- Half under the fixed header (2.4.12), with a cue. -->
+    <div id="under-header" class="box cue" tabindex="0" aria-label="a"></div>
+    <!-- In the first screen, no cue at all. -->
+    <div id="no-cue" class="box" tabindex="0" aria-label="b"></div>
+    <!-- In the first screen, with a cue. -->
+    <div id="near" class="box cue" tabindex="0" aria-label="c"></div>
+    <!-- Below the first screen, with a cue: Tab scrolls to it. -->
+    <div id="far" class="box cue" tabindex="0" aria-label="d"></div>
+    <!-- Taller than the viewport, with a cue. -->
+    <div id="tall" class="box cue" tabindex="0" aria-label="e"></div>
+    <!-- Below the first screen, no cue at all. -->
+    <div id="far-no-cue" class="box" tabindex="0" aria-label="f"></div>
+  </body>
+</html>
