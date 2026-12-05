@@ -52,19 +52,27 @@ export function compareImages(
 }
 
 /**
- * Compare a full-page baseline PNG with a PNG of one region of the same page.
+ * Decode a PNG. Decode a full-page baseline once and compare many regions
+ * with the result: decoding it takes time in proportion to the page height.
+ */
+export function decodePng(png: Buffer): PNG {
+  return PNG.sync.read(png);
+}
+
+/**
+ * Compare a decoded full-page baseline with a PNG of one region of the same
+ * page.
  *
- * @param baseline Full-page PNG (CSS-pixel scale)
+ * @param base Full-page image (CSS-pixel scale), from `decodePng`
  * @param region PNG of the area `clip` (page coordinates, integers)
  * @returns Share of changed pixels and their bounding box in page coordinates
  * @throws if `region` does not have the size of `clip`
  */
 export function compareRegionToBaseline(
-  baseline: Buffer,
+  base: PNG,
   region: Buffer,
   clip: PageRect,
 ): FocusVisualDiff {
-  const base = PNG.sync.read(baseline);
   const focused = PNG.sync.read(region);
   const { width, height } = clip;
   if (focused.width !== width || focused.height !== height) {

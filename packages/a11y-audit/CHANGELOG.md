@@ -3,6 +3,18 @@
 All notable changes to `@a11y-skills/audit` are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- `focus-indicator-check`: `screenshotDiff` no longer slows down as the page
+  gets taller. The full-page baseline is decoded once per walk instead of on
+  every Tab press, and the area around an element is captured from the
+  viewport when it lies inside it (otherwise from the full page, as before).
+  On a test page with 124 focusable elements, a Tab press took 67 ms at
+  heights of 5,000, 20,000 and 50,000 px, where it took 133, 439 and
+  1,017–1,054 ms before. `visualDiff` values do not change.
+
 ## 0.22.0 — 2026-11-11
 
 ### Added
